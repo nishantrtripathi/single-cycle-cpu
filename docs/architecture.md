@@ -30,7 +30,22 @@ Single-cycle RV32I core: every instruction completes in one clock cycle.
 | `fpga_top` | Board wrapper (`fpga/`) | Nishant Tripathi |
 
 ## Control Signals
-<!-- TODO: truth table -->
+
+| Instructions | reg_write | alu_src_imm | mem_write | mem_to_reg | branch | imm_type | alu_intent | illegal_instr |
+|---|---|---|---|---|---|---|---|---|
+| ADD/SUB/AND/OR/XOR/SLL/SRL/SLT | 1 | 0 | 0 | 0 | 0 | I (unused) | FUNCT | 0 |
+| ADDI/ANDI/ORI/XORI | 1 | 1 | 0 | 0 | 0 | I | FUNCT | 0 |
+| LW | 1 | 1 | 0 | 1 | 0 | I | ADD | 0 |
+| SW | 0 | 1 | 1 | 0 | 0 | S | ADD | 0 |
+| BEQ/BNE | 0 | 0 | 0 | 0 | 1 | B | SUB | 0 |
+| Unknown opcode | 0 | 0 | 0 | 0 | 0 | I | ADD | 1 |
+
+Drive is_rtype from opcode == OP_RTYPE. Only R-type SUB uses funct7 to
+distinguish subtraction from addition. The I-type immediate may set bit 30.
+The main decoder detects unsupported opcodes only. Unsupported function
+fields under a known opcode can still enable writes. The ALU defaults to
+ADD for unsupported combinations. See [verification](verification.md).
+
 
 ## Design Decisions
 - Reset style: TODO (sync recommended for Vivado)

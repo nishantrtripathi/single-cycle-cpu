@@ -18,7 +18,21 @@ module tb_immediate_generator;
     immediate_generator dut (.*);
 
     initial begin
-        // TODO: test cases
+        for (int n = -2048; n < 2048; n++) begin
+            imm_type = IMM_I;
+            instr = {n[11:0], 20'habc13};
+            #1;
+            `CHECK_EQ(imm, n, "IMM I")
+            imm_type = IMM_S;
+            instr = {n[11:5], 13'h15aa, n[4:0], OP_STORE};
+            #1;
+            `CHECK_EQ(imm, n, "IMM S")
+            // n counts halfwords. The encoded sign is n[11].
+            imm_type = IMM_B;
+            instr = {n[11], n[9:4], 13'h0f00, n[3:0], n[10], OP_BRANCH};
+            #1;
+            `CHECK_EQ(imm, 2*n, "IMM B")
+        end
         `TB_FINISH
     end
 endmodule

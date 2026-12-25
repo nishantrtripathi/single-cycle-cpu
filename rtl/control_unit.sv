@@ -1,27 +1,4 @@
-// =============================================================================
-// control_unit.sv  --  main decoder: opcode -> datapath control signals
-// Owner: Ishan Katakam
-// -----------------------------------------------------------------------------
-// WHAT THIS FILE NEEDS TO DO
-//   * Look ONLY at the opcode (funct3/funct7 decoding belongs to alu_control
-//     and branch_unit) and drive every control signal below.
-//   * Default every output to a safe value (no reg write, no mem write,
-//     no branch) at the top of the always_comb, then override per opcode.
-//   * Unknown opcode -> illegal_instr = 1 and all writes disabled.
-//
-//   Target truth table (copy into docs/architecture.md when done):
-//
-//   opcode   | reg_write alu_src_imm mem_write mem_to_reg branch  imm_type  alu_intent
-//   ---------+--------------------------------------------------------------------------
-//   R-type   |    1          0          0          0        0       --      FUNCT
-//   I-type   |    1          1          0          0        0      IMM_I    FUNCT
-//   LW       |    1          1          0          1        0      IMM_I    ADD
-//   SW       |    0          1          1          --       0      IMM_S    ADD
-//   BEQ/BNE  |    0          0          0          --       1      IMM_B    SUB
-//
-// UNIT TEST (tb/unit/tb_control_unit.sv)
-//   * One check per row of the table above, plus an illegal opcode.
-// =============================================================================
+// control_unit | Ishan Katakam
 `timescale 1ns/1ps
 
 module control_unit
@@ -39,6 +16,39 @@ module control_unit
     output logic        illegal_instr  // opcode not in the v1 subset
 );
 
-    // TODO: always_comb with defaults + case (opcode)
+    always_comb begin
+        reg_write = 0;
+        alu_src_imm = 0;
+        mem_write = 0;
+        mem_to_reg = 0;
+        branch = 0;
+        imm_type = IMM_I;
+        alu_intent = ALU_INTENT_ADD;
+        illegal_instr = 0;
+
+        case (opcode)
+            OP_RTYPE, OP_ITYPE: begin
+                reg_write = 1;
+                alu_src_imm = (opcode == OP_ITYPE);
+                alu_intent = ALU_INTENT_FUNCT;
+            end
+            OP_LOAD: begin
+                reg_write = 1;
+                alu_src_imm = 1;
+                mem_to_reg = 1;
+            end
+            OP_STORE: begin
+                alu_src_imm = 1;
+                mem_write = 1;
+                imm_type = IMM_S;
+            end
+            OP_BRANCH: begin
+                branch = 1;
+                imm_type = IMM_B;
+                alu_intent = ALU_INTENT_SUB;
+            end
+            default: illegal_instr = 1;
+        endcase
+    end
 
 endmodule
