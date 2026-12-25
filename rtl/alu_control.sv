@@ -1,25 +1,4 @@
-// =============================================================================
-// alu_control.sv  --  pick the exact ALU operation
-// Owner: Ishan Katakam
-// -----------------------------------------------------------------------------
-// WHAT THIS FILE NEEDS TO DO
-//   * Combine alu_intent (from control_unit) with funct3/funct7 to produce
-//     the alu_op_t the ALU executes.
-//       ALU_INTENT_ADD   -> ALU_ADD                 (LW/SW address calc)
-//       ALU_INTENT_SUB   -> ALU_SUB                 (branch compare)
-//       ALU_INTENT_FUNCT -> decode funct3/funct7:
-//           funct3 000: ADD, or SUB if is_rtype && funct7 == F7_SUB
-//                       (ADDI must NEVER become SUB -- its bit 30 is
-//                        part of the immediate, so check is_rtype)
-//           funct3 001: SLL      funct3 010: SLT
-//           funct3 100: XOR      funct3 101: SRL
-//           funct3 110: OR       funct3 111: AND
-//   * Any unsupported combination -> ALU_ADD (and optionally a sim warning).
-//
-// UNIT TEST (tb/unit/tb_alu_control.sv)
-//   * Every R-type and I-type instruction in the v1 subset.
-//   * ADDI with an immediate whose bit 30 is set must still give ALU_ADD.
-// =============================================================================
+// alu_control | Ishan Katakam
 `timescale 1ns/1ps
 
 module alu_control
@@ -32,6 +11,28 @@ module alu_control
     output alu_op_t     alu_op
 );
 
-    // TODO: always_comb decode
+    always_comb begin
+        alu_op = ALU_ADD;
+        case (alu_intent)
+            ALU_INTENT_SUB: alu_op = ALU_SUB;
+            ALU_INTENT_FUNCT: begin
+                // In I-type instructions all seven high bits are immediate data.
+                if (is_rtype && funct7 == F7_SUB && funct3 == F3_ADD_SUB)
+                    alu_op = ALU_SUB;
+                else if (!is_rtype || funct7 == F7_DEFAULT) begin
+                    case (funct3)
+                        F3_AND: alu_op = ALU_AND;
+                        F3_OR:  alu_op = ALU_OR;
+                        F3_XOR: alu_op = ALU_XOR;
+                        F3_SLL: if (is_rtype) alu_op = ALU_SLL;
+                        F3_SRL: if (is_rtype) alu_op = ALU_SRL;
+                        F3_SLT: if (is_rtype) alu_op = ALU_SLT;
+                        default: alu_op = ALU_ADD;
+                    endcase
+                end
+            end
+            default: alu_op = ALU_ADD;
+        endcase
+    end
 
 endmodule

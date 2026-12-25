@@ -1,31 +1,42 @@
 #!/usr/bin/env bash
-# =============================================================================
-# run_regression.sh  --  the ONE command that must pass before any merge
-# -----------------------------------------------------------------------------
-# WHAT THIS SCRIPT DOES
-#   1. Runs every tb/unit/tb_*.sv.
-#   2. Runs tb/integration/tb_cpu_top.sv for each program in programs/hex/
-#      (TODO: once tb_cpu_top supports +PROG=...).
-#   3. Exits non-zero if any test prints [FAIL] or fails to compile.
-# =============================================================================
-set -uo pipefail
+set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p build
-RTL="rtl/riscv_pkg.sv $(ls rtl/*.sv | grep -v riscv_pkg)"
-fails=0
+case ${1:-all} in
+    decode) units=(instruction_decoder control_unit alu_control immediate_generator) ;;
+    all)
+        units=()
+        for tb in tb/unit/tb_*.sv; do
+            name=${tb##*/tb_}
+            units+=("${name%.sv}")
+        done ;;
+    *) echo "usage: run_regression.sh [decode|all]" >&2; exit 2 ;;
+esac
 
-run() {   # $1 = name, $2 = testbench file
-    echo "== $1"
-    if ! iverilog -g2012 -I tb/common -o "build/$1.vvp" $RTL "$2"; then
-        echo "[FAIL] $1: compile error"; fails=$((fails+1)); return
+for name in "${units[@]}"; do
+    bash scripts/run_unit.sh "$name"
+done
+
+rtl=(rtl/riscv_pkg.sv)
+for file in rtl/*.sv; do
+    if [[ $file != rtl/riscv_pkg.sv ]]; then rtl+=("$file"); fi
+done
+for src in programs/asm/*.S; do
+    p=$(basename "$src" .S)
+    python3 scripts/reference.py "$p"
+    if [[ ${1:-all} == decode ]]; then continue; fi
+    param="IMEM_INIT=\"programs/hex/$p.hex\""
+    if [[ ${SIM:-iverilog} == verilator ]]; then
+        "${VERILATOR:-verilator}" --binary --timing -j 3 -Itb/common --top-module tb_cpu_top \
+            --Mdir "build/cpu_$p" "-G$param" "${rtl[@]}" tb/integration/tb_cpu_top.sv
+        cmd=("build/cpu_$p/Vtb_cpu_top")
+    else
+        iverilog -g2012 -I tb/common -s tb_cpu_top "-Ptb_cpu_top.$param" \
+            -o "build/$p.vvp" "${rtl[@]}" tb/integration/tb_cpu_top.sv
+        cmd=(vvp "build/$p.vvp")
     fi
-    out="$(vvp "build/$1.vvp")"; echo "$out"
-    grep -q "\[PASS\]" <<<"$out" || fails=$((fails+1))
-}
-
-for tb in tb/unit/tb_*.sv; do run "$(basename "$tb" .sv)" "$tb"; done
-run tb_cpu_top tb/integration/tb_cpu_top.sv
-
-echo
-if [ $fails -eq 0 ]; then echo "REGRESSION PASSED"; else echo "REGRESSION FAILED ($fails)"; fi
-exit $fails
+    "${cmd[@]}" "+PROG=$p" | tee "build/$p.log"
+    grep -Fq '[PASS]' "build/$p.log"
+    if grep -Fq '[FAIL]' "build/$p.log"; then exit 1; fi
+done
+echo "REGRESSION PASSED (${1:-all})"

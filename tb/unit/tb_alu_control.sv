@@ -21,8 +21,37 @@ module tb_alu_control;
 
     alu_control dut (.*);
 
+    task automatic check_op(input alu_intent_t intent, input logic r,
+                            input logic [2:0] f3, input logic [6:0] f7,
+                            input alu_op_t expected, input string label_text);
+        alu_intent = intent;
+        is_rtype = r;
+        funct3 = f3;
+        funct7 = f7;
+        #1;
+        `CHECK_EQ(alu_op, expected, label_text)
+    endtask
+
     initial begin
-        // TODO: test cases
+        check_op(ALU_INTENT_ADD, 1, 0, 32, ALU_ADD, "FUNC address");
+        check_op(ALU_INTENT_SUB, 0, 1, 0, ALU_SUB, "FUNC branch");
+        check_op(ALU_INTENT_FUNCT, 1, 0, 0, ALU_ADD, "ADD");
+        check_op(ALU_INTENT_FUNCT, 1, 0, 32, ALU_SUB, "SUB");
+        check_op(ALU_INTENT_FUNCT, 1, 1, 0, ALU_SLL, "SLL");
+        check_op(ALU_INTENT_FUNCT, 1, 2, 0, ALU_SLT, "SLT");
+        check_op(ALU_INTENT_FUNCT, 1, 4, 0, ALU_XOR, "XOR");
+        check_op(ALU_INTENT_FUNCT, 1, 5, 0, ALU_SRL, "SRL");
+        check_op(ALU_INTENT_FUNCT, 1, 6, 0, ALU_OR, "OR");
+        check_op(ALU_INTENT_FUNCT, 1, 7, 0, ALU_AND, "AND");
+        check_op(ALU_INTENT_FUNCT, 1, 5, 32, ALU_ADD, "unsupported SRA");
+        check_op(ALU_INTENT_FUNCT, 1, 3, 0, ALU_ADD, "unsupported SLTU");
+        check_op(ALU_INTENT_FUNCT, 0, 1, 0, ALU_ADD, "unsupported SLLI");
+        for (int i = 0; i < 128; i++) begin
+            check_op(ALU_INTENT_FUNCT, 0, 0, i[6:0], ALU_ADD, "ADDI");
+            check_op(ALU_INTENT_FUNCT, 0, 4, i[6:0], ALU_XOR, "XORI");
+            check_op(ALU_INTENT_FUNCT, 0, 6, i[6:0], ALU_OR, "ORI");
+            check_op(ALU_INTENT_FUNCT, 0, 7, i[6:0], ALU_AND, "ANDI");
+        end
         `TB_FINISH
     end
 endmodule

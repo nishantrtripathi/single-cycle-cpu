@@ -12,17 +12,20 @@
 `define TB_UTILS_SVH
 
 int tb_errors = 0;
+int tb_checks = 0;
 
 `define CHECK_EQ(actual, expected, msg) \
+    begin tb_checks++; \
     if ((actual) !== (expected)) begin \
         $error("[FAIL] %s: got 0x%08h, expected 0x%08h", msg, actual, expected); \
         tb_errors++; \
-    end
+    end end
 
 `define TB_FINISH \
     begin \
+        if (tb_checks == 0) $fatal(1, "[FAIL] %m: no checks executed"); \
         if (tb_errors == 0) $display("[PASS] %m"); \
-        else $display("[FAIL] %m: %0d error(s)", tb_errors); \
+        else $fatal(1, "[FAIL] %m: %0d error(s)", tb_errors); \
         $finish; \
     end
 
